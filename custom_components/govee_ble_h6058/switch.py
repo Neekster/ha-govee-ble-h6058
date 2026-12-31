@@ -1,19 +1,26 @@
-"""Battery saver switch (battery-powered models only)."""
+"""Battery saver, sleep timer and wake-up timer switches."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from . import GoveeConfigEntry
-from .const import DOMAIN
 from .entity import GoveeLinkEntity
-from .protocol import CMD_POWER, battery_saver_frame, query_frame
+from .protocol import (
+    CMD_POWER,
+    CMD_SLEEP,
+    CMD_WAKE_UP,
+    battery_saver_frame,
+    clock_frame,
+    query_frame,
+)
 
 PARALLEL_UPDATES = 0
 
@@ -23,14 +30,37 @@ async def async_setup_entry(
     entry: GoveeConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Add the battery saver switch when the model has a battery."""
+    """Add the switches the model supports."""
     device = entry.runtime_data
     if device.model.has_battery:
         async_add_entities([GoveeBatterySaverSwitch(device, "battery_saver")])
+    if device.has_app_features:
+        async_add_entities(
+            [GoveeSleepSwitch(device, "sleep_timer"), GoveeWakeUpSwitch(device, "wake_up_timer")]
+        )
 
 
-class GoveeBatterySaverSwitch(GoveeLinkEntity, SwitchEntity):
-    """The Govee app's battery saver mode. Not optimistic: shows what the lamp reports."""
+class _GoveeSwitch(GoveeLinkEntity, SwitchEntity):
+    """Not optimistic: shows what the lamp reports."""
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.is_on is not None
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn on."""
+        await self._set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn off."""
+        await self._set(False)
+
+    async def _set(self, on: bool) -> None:
+        raise NotImplementedError
+
+
+class GoveeBatterySaverSwitch(_GoveeSwitch):
+    """The Govee app's battery saver mode."""
 
     _attr_translation_key = "battery_saver"
     _attr_entity_category = EntityCategory.CONFIG
@@ -40,26 +70,39 @@ class GoveeBatterySaverSwitch(GoveeLinkEntity, SwitchEntity):
         status = self._device.status
         return status.battery_saver if status else None
 
+    async def _set(self, on: bool) -> None:
+        await self._send_frames(battery_saver_frame(on), query_frame(CMD_POWER))
+
+
+class GoveeSleepSwitch(_GoveeSwitch):
+    """Dims the lamp from its current brightness to off."""
+
+    _attr_translation_key = "sleep_timer"
+
     @property
-    def available(self) -> bool:
-        return super().available and self.is_on is not None
+    def is_on(self) -> bool | None:
+        return self._device.sleep.on if self._device.sleep else None
 
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Turn the battery saver on."""
-        await self._send(True)
+    async def _set(self, on: bool) -> None:
+        if (timer := self._device.sleep) is None:
+            return
+        brightness = self._device.brightness if on else None
+        timer = replace(timer, on=on, brightness=brightness or timer.brightness)
+        await self._send_frames(timer.frame(), query_frame(CMD_SLEEP))
 
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Turn the battery saver off."""
-        await self._send(False)
 
-    async def _send(self, on: bool) -> None:
-        # The status query right behind the command brings the new state at once, not only with
-        # the next keep-alive.
-        try:
-            await self._device.link.send([battery_saver_frame(on), query_frame(CMD_POWER)])
-        except ConnectionError as exc:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="send_failed",
-                translation_placeholders={"name": self._device.name, "error": str(exc)},
-            ) from exc
+class GoveeWakeUpSwitch(_GoveeSwitch):
+    """Brightens the lamp up to the wake-up time."""
+
+    _attr_translation_key = "wake_up_timer"
+
+    @property
+    def is_on(self) -> bool | None:
+        return self._device.wake_up.on if self._device.wake_up else None
+
+    async def _set(self, on: bool) -> None:
+        if (timer := self._device.wake_up) is None:
+            return
+        await self._send_frames(
+            clock_frame(dt_util.now()), replace(timer, on=on).frame(), query_frame(CMD_WAKE_UP)
+        )
