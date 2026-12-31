@@ -98,7 +98,7 @@ on the device page and Home Assistant offers to rename the entity ids as well.
 | Entity | Type | Description |
 | --- | --- | --- |
 | *(device name)* | light | On/off, brightness, RGB, colour temperature |
-| Battery | sensor (diagnostic) | H6058 only. Rough level (the Govee app shows only a coarse icon); plateaus around 84 % while charging and reads 92 % when full on the charger. Attributes `raw_status_byte`, `charge_state` (`charging` / `full` / `unplugged`), `charging` |
+| Battery | sensor (diagnostic) | H6058 only. Level in steps of 20 %: the lamp reports only six levels (0-5), like the coarse icon in the Govee app. Attributes `raw_status_byte`, `charge_state` (`charging` / `full` / `unplugged`), `charging` |
 | Charging | binary sensor (diagnostic) | H6058 only. Matches the Govee app's charging icon |
 | Plugged in | binary sensor (diagnostic) | H6058 only. External power connected; plugged in and not charging means full |
 | Battery saver | switch (configuration) | H6058 only. The Govee app's battery saver mode; shows the setting the lamp reports |
@@ -121,8 +121,7 @@ the last values Home Assistant set.
   time so every command lands at once. That keeps its Bluetooth radio busy, so the battery runs
   down somewhat faster than on an unconnected lamp. This is a deliberate choice.
 - **No scenes or effects**, no music mode, no segment control.
-- The battery value is a rough, undocumented reading from the lamp's status reply, not a
-  calibrated percentage.
+- The battery value moves in steps of 20 %, because the lamp reports only six levels.
 
 ## Privacy
 

@@ -7,6 +7,12 @@
 - H6058 only: **Battery saver** switch for the battery saver mode of the Govee app. It shows the
   setting the lamp reports, so it also follows a change made in the app.
 
+### Fixed
+
+- **Battery** showed the raw status bits as a percentage, for example 4 % and 20 % on neighbouring
+  levels and 92 % when full. It now shows the level the lamp reports, in steps of 20 %: a full
+  battery reads 100 %.
+
 ## 0.2.0 – 2026-12-22
 
 ### Added

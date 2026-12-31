@@ -19,6 +19,9 @@ CMD_COLOR = 0x05
 CMD_FIRMWARE = 0x06
 CMD_BATTERY_SAVER = 0x16
 
+# The battery level in the status byte runs from 0 to this.
+BATTERY_LEVELS = 5
+
 # Colour mode "manual 2" of the RGBWW lamps: RGB and colour temperature in one command.
 MODE_RGBWW = 0x0D
 
@@ -143,17 +146,18 @@ def decode_status(payload: bytes) -> StatusReading:
     """Decode the payload of a 0xAA 0x01 reply.
 
     Byte 0 is the power state (1 on, 0 off). On the H6058 byte 2 is a status byte, measured
-    on a real lamp: bit 7 = charging, bit 2 = external power connected, low 7 bits = a rough
-    battery level (it plateaus around 84 while charging and reads 92 when full on the charger).
+    on a real lamp: bit 7 = charging, bits 4-6 = battery level 0-5, bit 3 = full, bit 2 =
+    external power connected. A nearly empty lamp on the charger counts up 0x84, 0x94, 0xA4 and
+    a full one reads 0x5C. The H1741 lamp uses the same layout (krobipd/ioBroker.govee-smart).
     Byte 3 is the battery saver mode (1 on, 0 off).
     """
     power = bool(payload[0]) if payload[0] in (0, 1) else None
     status = payload[2]
-    level = status & 0x7F
+    level = (status >> 4) & 0x07
     return StatusReading(
         power=power,
         status_byte=status,
-        battery=level if level <= 100 else None,
+        battery=level * 100 // BATTERY_LEVELS if level <= BATTERY_LEVELS else None,
         charging=bool(status & 0x80),
         plugged=bool(status & 0x04),
         battery_saver=bool(payload[3]) if payload[3] in (0, 1) else None,

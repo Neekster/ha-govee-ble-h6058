@@ -123,11 +123,15 @@ def test_parse_rejects_bad_frames():
 @pytest.mark.parametrize(
     ("raw", "power", "battery", "charging", "plugged", "state"),
     [
-        # All seven readings taken on a real H6058.
-        ("00005c", False, 92, False, True, "full"),
-        ("010050", True, 80, False, False, "unplugged"),
-        ("0100d4", True, 84, True, True, "charging"),
-        ("010040", True, 64, False, False, "unplugged"),
+        # Readings taken on a real H6058.
+        ("00005c", False, 100, False, True, "full"),
+        ("010050", True, 100, False, False, "unplugged"),
+        ("0100d4", True, 100, True, True, "charging"),
+        ("010040", True, 80, False, False, "unplugged"),
+        # Another H6058, charging from nearly empty.
+        ("000084", False, 0, True, True, "charging"),
+        ("000094", False, 20, True, True, "charging"),
+        ("0000a4", False, 40, True, True, "charging"),
     ],
 )
 def test_decode_status(raw, power, battery, charging, plugged, state):

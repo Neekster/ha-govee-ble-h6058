@@ -169,13 +169,13 @@ async def test_status_reply_updates_power_and_battery(hass: HomeAssistant, setup
     await hass.async_block_till_done()
     assert hass.states.get(LIGHT).state == STATE_ON
     battery = hass.states.get("sensor.desk_lamp_battery")
-    assert battery.state == "84"
+    assert battery.state == "100"
     assert battery.attributes["charge_state"] == "charging"
     assert battery.attributes["raw_status_byte"] == 0xD4
     assert hass.states.get("binary_sensor.desk_lamp_charging").state == STATE_ON
     assert hass.states.get("binary_sensor.desk_lamp_plugged_in").state == STATE_ON
 
-    _reply(entry, 0x01, bytes([0x00, 0x00, 0x50]))  # off, on battery
+    _reply(entry, 0x01, bytes([0x00, 0x00, 0x40]))  # off, on battery
     await hass.async_block_till_done()
     assert hass.states.get(LIGHT).state == STATE_OFF
     assert hass.states.get("sensor.desk_lamp_battery").state == "80"
@@ -198,7 +198,7 @@ async def test_charging_sensors_need_the_link_but_the_battery_level_stays(
     _advance(hass, AVAILABILITY_GRACE + 1)
     await hass.async_block_till_done()
     assert [hass.states.get(sensor).state for sensor in sensors] == [STATE_UNAVAILABLE] * 2
-    assert hass.states.get("sensor.desk_lamp_battery").state == "84"
+    assert hass.states.get("sensor.desk_lamp_battery").state == "100"
 
     device.handle_state(True)
     await hass.async_block_till_done()
@@ -547,7 +547,7 @@ async def test_diagnostics_redacts_the_address(hass: HomeAssistant, setup_lamp):
     data = await async_get_config_entry_diagnostics(hass, entry)
     assert ADDRESS not in str(data)
     assert data["model"]["model"] == "H6058"
-    assert data["status"]["battery"] == 92
+    assert data["status"]["battery"] == 100
     assert data["status"]["charge_state"] == "full"
 
 
