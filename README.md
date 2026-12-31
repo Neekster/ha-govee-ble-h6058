@@ -32,6 +32,7 @@ command.
   do not make it flap) and available again as soon as the link is back
 - H6058 only: **battery**, **charging** and **plugged in** sensors (diagnostic), read from the
   same keep-alive reply
+- H6058 only: **battery saver** switch, the same setting as in the Govee app
 - **Firmware version** on the device page
 - English and German translations, diagnostics download (MAC address redacted)
 
@@ -100,9 +101,11 @@ on the device page and Home Assistant offers to rename the entity ids as well.
 | Battery | sensor (diagnostic) | H6058 only. Rough level (the Govee app shows only a coarse icon); plateaus around 84 % while charging and reads 92 % when full on the charger. Attributes `raw_status_byte`, `charge_state` (`charging` / `full` / `unplugged`), `charging` |
 | Charging | binary sensor (diagnostic) | H6058 only. Matches the Govee app's charging icon |
 | Plugged in | binary sensor (diagnostic) | H6058 only. External power connected; plugged in and not charging means full |
+| Battery saver | switch (configuration) | H6058 only. The Govee app's battery saver mode; shows the setting the lamp reports |
 
-The light, *Charging* and *Plugged in* turn unavailable when the lamp has been out of reach for
-45 seconds. *Battery* keeps the last level, so you can still see it when the lamp has run empty.
+The light, *Charging*, *Plugged in* and *Battery saver* turn unavailable when the lamp has been
+out of reach for 45 seconds. *Battery* keeps the last level, so you can still see it when the lamp
+has run empty.
 
 Brightness and colour are read back from the lamp while it is on, right after connecting and then
 about every 9 seconds. So they are also right after a restart, or when they were changed with the

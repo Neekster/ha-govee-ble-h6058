@@ -104,6 +104,11 @@
           }
         }
       }
+    },
+    "switch": {
+      "battery_saver": {
+        "name": "Battery saver"
+      }
     }
   },
   "exceptions": {

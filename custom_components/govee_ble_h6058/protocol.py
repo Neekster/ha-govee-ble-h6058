@@ -17,6 +17,7 @@ CMD_POWER = 0x01
 CMD_BRIGHTNESS = 0x04
 CMD_COLOR = 0x05
 CMD_FIRMWARE = 0x06
+CMD_BATTERY_SAVER = 0x16
 
 # Colour mode "manual 2" of the RGBWW lamps: RGB and colour temperature in one command.
 MODE_RGBWW = 0x0D
@@ -56,6 +57,11 @@ def query_frame(cmd: int, payload: Iterable[int] = ()) -> bytes:
 def power_frame(on: bool) -> bytes:
     """Switch the lamp on or off."""
     return build_frame(HEAD_COMMAND, CMD_POWER, [0x01 if on else 0x00])
+
+
+def battery_saver_frame(on: bool) -> bytes:
+    """Switch the battery saver mode on or off (H6058, captured from the Govee app)."""
+    return build_frame(HEAD_COMMAND, CMD_BATTERY_SAVER, [0x01 if on else 0x00])
 
 
 def lamp_brightness(brightness: int, brightness_max: int) -> int:
@@ -122,6 +128,8 @@ class StatusReading:
     battery: int | None
     charging: bool
     plugged: bool
+    # Fourth payload byte, only meaningful on battery lamps (H6058).
+    battery_saver: bool | None
 
     @property
     def charge_state(self) -> str:
@@ -137,6 +145,7 @@ def decode_status(payload: bytes) -> StatusReading:
     Byte 0 is the power state (1 on, 0 off). On the H6058 byte 2 is a status byte, measured
     on a real lamp: bit 7 = charging, bit 2 = external power connected, low 7 bits = a rough
     battery level (it plateaus around 84 while charging and reads 92 when full on the charger).
+    Byte 3 is the battery saver mode (1 on, 0 off).
     """
     power = bool(payload[0]) if payload[0] in (0, 1) else None
     status = payload[2]
@@ -147,6 +156,7 @@ def decode_status(payload: bytes) -> StatusReading:
         battery=level if level <= 100 else None,
         charging=bool(status & 0x80),
         plugged=bool(status & 0x04),
+        battery_saver=bool(payload[3]) if payload[3] in (0, 1) else None,
     )
 
 

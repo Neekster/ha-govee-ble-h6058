@@ -18,9 +18,12 @@ from custom_components.govee_ble_h6058.const import DOMAIN
 from custom_components.govee_ble_h6058.diagnostics import async_get_config_entry_diagnostics
 from custom_components.govee_ble_h6058.entity import AVAILABILITY_GRACE
 from custom_components.govee_ble_h6058.protocol import (
+    CMD_POWER,
+    battery_saver_frame,
     brightness_frame,
     color_temp_frame,
     power_frame,
+    query_frame,
     rgb_frame,
 )
 from homeassistant.components.light import (
@@ -42,6 +45,7 @@ from .conftest import ADDRESS, make_entry
 
 FROM_ADDRESS = "custom_components.govee_ble_h6058.bluetooth.async_ble_device_from_address"
 LIGHT = "light.desk_lamp"
+SAVER = "switch.desk_lamp_battery_saver"
 
 
 @pytest.fixture
@@ -72,6 +76,7 @@ async def test_setup_creates_entities_with_mac_unique_ids(
     assert ids == {
         "A1B2C3D4E5F6": LIGHT,
         "A1B2C3D4E5F6_battery": "sensor.desk_lamp_battery",
+        "A1B2C3D4E5F6_battery_saver": "switch.desk_lamp_battery_saver",
         "A1B2C3D4E5F6_charging": "binary_sensor.desk_lamp_charging",
         "A1B2C3D4E5F6_plugged_in": "binary_sensor.desk_lamp_plugged_in",
     }
@@ -198,6 +203,55 @@ async def test_charging_sensors_need_the_link_but_the_battery_level_stays(
     device.handle_state(True)
     await hass.async_block_till_done()
     assert [hass.states.get(sensor).state for sensor in sensors] == [STATE_ON, STATE_ON]
+
+
+async def test_battery_saver_follows_the_lamp(hass: HomeAssistant, setup_lamp):
+    entry, _send, _stop = setup_lamp
+    device = entry.runtime_data
+    device.handle_state(True)
+    await hass.async_block_till_done()
+    assert hass.states.get(SAVER).state == STATE_UNAVAILABLE  # no status reply yet
+
+    for value, state in ((0x01, STATE_ON), (0x00, STATE_OFF), (0x07, STATE_UNAVAILABLE)):
+        _reply(entry, 0x01, bytes([0x00, 0x00, 0x94, value]))
+        await hass.async_block_till_done()
+        assert hass.states.get(SAVER).state == state
+
+
+async def test_battery_saver_needs_the_link(hass: HomeAssistant, setup_lamp):
+    entry, _send, _stop = setup_lamp
+    device = entry.runtime_data
+    device.handle_state(True)
+    _reply(entry, 0x01, bytes([0x01, 0x00, 0x94, 0x01]))
+    device.handle_state(False)
+    _advance(hass, AVAILABILITY_GRACE + 1)
+    await hass.async_block_till_done()
+    assert hass.states.get(SAVER).state == STATE_UNAVAILABLE
+
+
+@pytest.mark.parametrize(("service", "on"), [("turn_on", True), ("turn_off", False)])
+async def test_battery_saver_command_waits_for_the_lamps_report(
+    hass: HomeAssistant, setup_lamp, service: str, on: bool
+):
+    entry, send, _stop = setup_lamp
+    before, after = (STATE_OFF, STATE_ON) if on else (STATE_ON, STATE_OFF)
+    _reply(entry, 0x01, bytes([0x01, 0x00, 0x94, 0x00 if on else 0x01]))
+    await hass.services.async_call("switch", service, {ATTR_ENTITY_ID: SAVER}, blocking=True)
+    assert send.await_args.args[0] == [battery_saver_frame(on), query_frame(CMD_POWER)]
+    assert hass.states.get(SAVER).state == before
+    _reply(entry, 0x01, bytes([0x01, 0x00, 0x94, 0x01 if on else 0x00]))
+    await hass.async_block_till_done()
+    assert hass.states.get(SAVER).state == after
+
+
+async def test_failed_battery_saver_command_raises(hass: HomeAssistant, setup_lamp):
+    entry, send, _stop = setup_lamp
+    _reply(entry, 0x01, bytes([0x01, 0x00, 0x94, 0x00]))
+    await hass.async_block_till_done()
+    send.side_effect = ConnectionError("no link")
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call("switch", "turn_on", {ATTR_ENTITY_ID: SAVER}, blocking=True)
+    assert hass.states.get(SAVER).state == STATE_OFF
 
 
 async def test_firmware_goes_to_the_device(

@@ -7,6 +7,7 @@ import pytest
 from custom_components.govee_ble_h6058.const import MODELS, model_from_name
 from custom_components.govee_ble_h6058.protocol import (
     ColorReading,
+    battery_saver_frame,
     brightness_frame,
     build_frame,
     checksum,
@@ -136,6 +137,19 @@ def test_decode_status(raw, power, battery, charging, plugged, state):
     assert status.charging is charging
     assert status.plugged is plugged
     assert status.charge_state == state
+
+
+def test_battery_saver_frames_match_the_app():
+    """Captured from the Govee app on an H6058 (firmware 1.01.11)."""
+    assert battery_saver_frame(True) == bytes.fromhex("331601" + "00" * 16 + "24")
+    assert battery_saver_frame(False) == bytes.fromhex("331600" + "00" * 16 + "25")
+
+
+@pytest.mark.parametrize(
+    ("raw", "saver"), [("00009401", True), ("00009400", False), ("00009407", None)]
+)
+def test_decode_battery_saver(raw, saver):
+    assert decode_status(bytes.fromhex(raw) + bytes(13)).battery_saver is saver
 
 
 def test_decode_status_unknown_values():

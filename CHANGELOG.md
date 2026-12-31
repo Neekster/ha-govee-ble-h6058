@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- H6058 only: **Battery saver** switch for the battery saver mode of the Govee app. It shows the
+  setting the lamp reports, so it also follows a change made in the app.
+
 ## 0.2.0 – 2026-12-22
 
 ### Added
