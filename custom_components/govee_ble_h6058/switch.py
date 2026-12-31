@@ -1,4 +1,4 @@
-"""Battery saver, sleep timer and wake-up timer switches."""
+"""Bluetooth connection, battery saver, sleep timer and wake-up timer switches."""
 
 from __future__ import annotations
 
@@ -6,13 +6,14 @@ from dataclasses import replace
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
-from homeassistant.const import EntityCategory
+from homeassistant.const import STATE_OFF, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from . import GoveeConfigEntry
-from .entity import GoveeLinkEntity
+from .entity import GoveeEntity, GoveeLinkEntity
 from .protocol import (
     CMD_POWER,
     CMD_SLEEP,
@@ -32,12 +33,39 @@ async def async_setup_entry(
 ) -> None:
     """Add the switches the model supports."""
     device = entry.runtime_data
+    async_add_entities([GoveeConnectionSwitch(device, "bluetooth_connection")])
     if device.model.has_battery:
         async_add_entities([GoveeBatterySaverSwitch(device, "battery_saver")])
     if device.has_app_features:
         async_add_entities(
             [GoveeSleepSwitch(device, "sleep_timer"), GoveeWakeUpSwitch(device, "wake_up_timer")]
         )
+
+
+class GoveeConnectionSwitch(GoveeEntity, SwitchEntity, RestoreEntity):
+    """Off releases the lamp for the Govee app; any command from here turns it on again."""
+
+    _attr_translation_key = "bluetooth_connection"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    async def async_added_to_hass(self) -> None:
+        """A released lamp stays released after a restart."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state == STATE_OFF:
+            self._device.link.release()
+
+    @property
+    def is_on(self) -> bool:
+        return not self._device.link.released
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Connect again."""
+        self._device.link.resume()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Disconnect and stay disconnected."""
+        self._device.link.release()
 
 
 class _GoveeSwitch(GoveeLinkEntity, SwitchEntity):

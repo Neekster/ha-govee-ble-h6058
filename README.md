@@ -104,6 +104,7 @@ on the device page and Home Assistant offers to rename the entity ids as well.
 | Battery | sensor (diagnostic) | H6058 only. Level in steps of 20 %: the lamp reports only six levels (0-5), like the coarse icon in the Govee app. Attributes `raw_status_byte`, `charge_state` (`charging` / `full` / `unplugged`), `charging` |
 | Charging | binary sensor (diagnostic) | H6058 only. Matches the Govee app's charging icon |
 | Plugged in | binary sensor (diagnostic) | H6058 only. External power connected; plugged in and not charging means full |
+| Bluetooth connection | switch (configuration) | Off releases the lamp, so the Govee app can connect. Any command from Home Assistant turns it on again. Stays off after a restart |
 | Battery saver | switch (configuration) | H6058 only. The Govee app's battery saver mode; shows the setting the lamp reports |
 | Music sensitivity | number (configuration) | H6058 only. 0-99; used at once in music mode, otherwise the next time it starts |
 | Sleep timer | switch | H6058 only. Dims the lamp from its current brightness to off |
@@ -111,7 +112,7 @@ on the device page and Home Assistant offers to rename the entity ids as well.
 | Wake-up timer | switch | H6058 only. Brightens the lamp up to the wake-up time; repeat days can only be set in the Govee app |
 | Wake-up time, fade, brightness | time and numbers (configuration) | H6058 only. Settings of the wake-up timer. The fade (10 minutes or more) ends at the wake-up time, so set the timer at least that far ahead. The lamp's clock is set on every connection and then hourly |
 
-Everything except *Battery* turns unavailable when the lamp has been out of reach for 45 seconds.
+Everything except *Battery* and *Bluetooth connection* turns unavailable when the lamp has been out of reach for 45 seconds.
 *Battery* keeps the last level, so you can still see it when the lamp has run empty.
 
 Brightness, colour and scene are read back from the lamp while it is on, right after connecting
@@ -122,8 +123,8 @@ the last values Home Assistant set.
 ## Limitations
 
 - **One controller at a time.** While Home Assistant holds the connection, the Govee app
-  cannot connect to the lamp over Bluetooth (and vice versa). Disable the integration entry
-  when you need the app.
+  cannot connect to the lamp over Bluetooth (and vice versa). Turn off *Bluetooth
+  connection* when you need the app.
 - **Responsiveness over battery runtime** (H6058 on battery): the lamp stays connected all the
   time so every command lands at once. That keeps its Bluetooth radio busy, so the battery runs
   down somewhat faster than on an unconnected lamp. This is a deliberate choice.

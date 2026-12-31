@@ -106,6 +106,9 @@
       }
     },
     "switch": {
+      "bluetooth_connection": {
+        "name": "Bluetooth-Verbindung"
+      },
       "battery_saver": {
         "name": "Energiesparmodus"
       },

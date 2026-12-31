@@ -233,3 +233,34 @@ async def test_no_clock_for_models_without_timers(fast_keepalive):
         assert all(write[:2] != b"\x33\x09" for write in clients[0].writes)
     finally:
         await _stop(link, task, patcher)
+
+
+async def test_release_disconnects_until_the_next_command(fast_keepalive):
+    changes = []
+    link, task, clients, patcher = await _start([], [], on_released=lambda: changes.append(1))
+    try:
+        link.release()
+        await asyncio.sleep(0.5)
+        assert link.released and not link.connected
+        assert len(clients) == 1 and not clients[0].is_connected  # does not reconnect
+
+        await asyncio.wait_for(link.send([power_frame(True)], gap=0), 2)
+        assert link.connected and not link.released
+        assert len(clients) == 2 and power_frame(True) in clients[1].writes
+        assert len(changes) == 2
+
+        link.release()
+        await asyncio.sleep(0.5)
+        link.resume()
+        await asyncio.sleep(0.2)
+        assert link.connected and len(clients) == 3
+    finally:
+        await _stop(link, task, patcher)
+
+
+async def test_stop_while_released(fast_keepalive):
+    link, task, _clients, patcher = await _start([], [])
+    link.release()
+    await asyncio.sleep(0.4)
+    await _stop(link, task, patcher)
+    assert task.done()

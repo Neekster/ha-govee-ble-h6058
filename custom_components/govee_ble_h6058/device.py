@@ -78,6 +78,7 @@ class GoveeDevice:
             lambda: bluetooth.async_ble_device_from_address(hass, address, connectable=True),
             on_frame=self.handle_frame,
             on_state=self.handle_state,
+            on_released=self._notify,
             slow_queries=[query_frame(CMD_SLEEP), query_frame(CMD_WAKE_UP)]
             if self.has_app_features
             else (),

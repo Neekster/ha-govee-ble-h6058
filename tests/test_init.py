@@ -10,6 +10,7 @@ import pytest
 from pytest_homeassistant.common import (
     MockConfigEntry,
     async_fire_time_changed,
+    mock_restore_cache,
 )
 
 from custom_components.govee_ble_h6058 import PLATFORMS
@@ -43,7 +44,7 @@ from homeassistant.components.light import (
 )
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON, STATE_UNAVAILABLE
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -54,6 +55,7 @@ from .conftest import ADDRESS, make_entry
 FROM_ADDRESS = "custom_components.govee_ble_h6058.bluetooth.async_ble_device_from_address"
 LIGHT = "light.desk_lamp"
 SAVER = "switch.desk_lamp_battery_saver"
+CONNECTION = "switch.desk_lamp_bluetooth_connection"
 SENSITIVITY = "number.desk_lamp_music_sensitivity"
 SLEEP = "switch.desk_lamp_sleep_timer"
 SLEEP_DURATION = "number.desk_lamp_sleep_timer_duration"
@@ -90,6 +92,7 @@ async def test_setup_creates_entities_with_mac_unique_ids(
         "A1B2C3D4E5F6": LIGHT,
         "A1B2C3D4E5F6_battery": "sensor.desk_lamp_battery",
         "A1B2C3D4E5F6_battery_saver": "switch.desk_lamp_battery_saver",
+        "A1B2C3D4E5F6_bluetooth_connection": CONNECTION,
         "A1B2C3D4E5F6_charging": "binary_sensor.desk_lamp_charging",
         "A1B2C3D4E5F6_music_sensitivity": SENSITIVITY,
         "A1B2C3D4E5F6_plugged_in": "binary_sensor.desk_lamp_plugged_in",
@@ -113,7 +116,10 @@ async def test_untested_mains_model_has_no_battery_entities(
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     entities = er.async_entries_for_config_entry(entity_registry, entry.entry_id)
-    assert [e.entity_id for e in entities] == ["light.strip"]
+    assert {e.entity_id for e in entities} == {
+        "light.strip",
+        "switch.strip_bluetooth_connection",
+    }
 
 
 async def test_not_ready_when_no_scanner_sees_the_lamp(hass: HomeAssistant, mock_link):
@@ -223,6 +229,41 @@ async def test_charging_sensors_need_the_link_but_the_battery_level_stays(
     device.handle_state(True)
     await hass.async_block_till_done()
     assert [hass.states.get(sensor).state for sensor in sensors] == [STATE_ON, STATE_ON]
+
+
+async def test_released_lamp_stays_usable(hass: HomeAssistant, setup_lamp):
+    entry, _send, _stop = setup_lamp
+    device = entry.runtime_data
+    device.handle_state(True)
+    _reply(entry, 0x01, bytes([0x01, 0x00, 0x5C]))
+    assert hass.states.get(CONNECTION).state == STATE_ON
+
+    await hass.services.async_call(
+        "switch", "turn_off", {ATTR_ENTITY_ID: CONNECTION}, blocking=True
+    )
+    device.handle_state(False)
+    _advance(hass, AVAILABILITY_GRACE + 1)
+    await hass.async_block_till_done()
+    assert hass.states.get(CONNECTION).state == STATE_OFF
+    assert hass.states.get(LIGHT).state == STATE_ON  # last known state, still usable
+
+    await hass.services.async_call("switch", "turn_on", {ATTR_ENTITY_ID: CONNECTION}, blocking=True)
+    assert hass.states.get(CONNECTION).state == STATE_ON
+    _advance(hass, 2 * AVAILABILITY_GRACE + 2)  # wanted again, but the lamp is not there
+    await hass.async_block_till_done()
+    assert hass.states.get(LIGHT).state == STATE_UNAVAILABLE
+    assert hass.states.get(CONNECTION).state == STATE_ON
+
+
+async def test_release_survives_a_restart(hass: HomeAssistant, mock_link, ble_device):
+    mock_restore_cache(hass, [State(CONNECTION, STATE_OFF)])
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    with patch(FROM_ADDRESS, return_value=ble_device):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.runtime_data.link.released
+    assert hass.states.get(CONNECTION).state == STATE_OFF
 
 
 async def test_battery_saver_follows_the_lamp(hass: HomeAssistant, setup_lamp):

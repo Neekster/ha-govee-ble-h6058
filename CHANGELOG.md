@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Bluetooth connection** switch: off releases the lamp for the Govee app, and the next command
+  from Home Assistant connects again.
 - H6058 only: **Battery saver** switch for the battery saver mode of the Govee app. It shows the
   setting the lamp reports, so it also follows a change made in the app.
 - H6058 only: the 46 **scenes** of the Govee app as light effects. The effect *off* goes back to the

@@ -37,7 +37,10 @@ class GoveeEntity(Entity):
 
 
 class GoveeLinkEntity(GoveeEntity):
-    """Available while the BLE link is up, and for AVAILABILITY_GRACE seconds after it drops."""
+    """Available while the BLE link is up, and for AVAILABILITY_GRACE seconds after it drops.
+
+    Also while the link is released on purpose: the next command brings it back.
+    """
 
     def __init__(self, device: GoveeDevice, key: str | None = None) -> None:
         super().__init__(device, key)
@@ -67,7 +70,7 @@ class GoveeLinkEntity(GoveeEntity):
     @callback
     def _sync_availability(self) -> bool:
         """Follow the link state; True when availability changed now."""
-        if self._device.connected:
+        if self._device.connected or self._device.link.released:
             self._cancel_unavailable_timer()
             if not self._attr_available:
                 self._attr_available = True
@@ -82,7 +85,7 @@ class GoveeLinkEntity(GoveeEntity):
     @callback
     def _grace_expired(self, _now: Any = None) -> None:
         self._unavailable_unsub = None
-        if not self._device.connected and self._attr_available:
+        if self._attr_available and not (self._device.connected or self._device.link.released):
             self._attr_available = False
             self.async_write_ha_state()
 

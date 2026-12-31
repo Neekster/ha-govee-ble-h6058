@@ -72,6 +72,7 @@ class GoveeBleLink:
         on_state: Callable[[bool], None] | None = None,
         slow_queries: Iterable[bytes] = (),
         clock: Callable[[], bytes] | None = None,
+        on_released: Callable[[], None] | None = None,
     ) -> None:
         self._name = name
         self._get_device = get_device
@@ -80,6 +81,8 @@ class GoveeBleLink:
         self._slow_queries = tuple(slow_queries)
         self._clock = clock
         self._last_clock = 0.0
+        self._on_released = on_released
+        self._released = False
         self._upload_ack = asyncio.Event()
 
         self._client: BleakClientWithServiceCache | None = None
@@ -95,7 +98,29 @@ class GoveeBleLink:
         """True while the link is up."""
         return self._connected.is_set()
 
+    @property
+    def released(self) -> bool:
+        """True while the link is given up on purpose, so another controller can connect."""
+        return self._released
+
     # ------------------------------------------------------------------ public API
+
+    def release(self) -> None:
+        """Close the link and stay disconnected until resume() or the next command."""
+        self._set_released(True)
+        self._drop.set()
+
+    def resume(self) -> None:
+        """Connect again after release()."""
+        self._set_released(False)
+
+    def _set_released(self, released: bool) -> None:
+        if released == self._released:
+            return
+        self._released = released
+        self._wake.set()
+        if self._on_released is not None:
+            self._on_released()
 
     async def run(self) -> None:
         """Supervisor loop; run as a background task until cancelled or async_stop()."""
@@ -103,6 +128,11 @@ class GoveeBleLink:
         short_sessions = 0
         try:
             while not self._stopping:
+                if self._released:
+                    await self._wake.wait()
+                    self._wake.clear()
+                    failures = short_sessions = 0
+                    continue
                 device = self._get_device()
                 if device is None:
                     failures += 1
@@ -132,6 +162,10 @@ class GoveeBleLink:
                     await self._backoff(failures)
                     continue
 
+                if self._released:  # while the connection was being set up
+                    with contextlib.suppress(Exception):
+                        await asyncio.wait_for(client.disconnect(), 5)
+                    continue
                 if failures >= 5:
                     _LOGGER.info("%s: BLE link restored", self._name)
                 failures = 0
@@ -151,7 +185,11 @@ class GoveeBleLink:
             await self._close_client()
 
     async def send(self, frames: Iterable[bytes], gap: float = 0.15) -> None:
-        """Write frames over the live link, waiting for (re)connection if needed."""
+        """Write frames over the live link, waiting for (re)connection if needed.
+
+        A command also ends a release().
+        """
+        self.resume()
         frames = list(frames)
         last_exc: Exception | None = None
         for _attempt in range(2):
